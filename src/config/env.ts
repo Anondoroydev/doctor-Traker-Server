@@ -19,7 +19,7 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.enum(["15m", "1h", "1d", "7d"]).default("1d"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   ADMIN_EMAIL: z.string().email().optional(),
-  ADMIN_PASSWORD: z.string().optional(),
+  ADMIN_PASSWORD: z.string().min(8, "ADMIN_PASSWORD must be at least 8 characters").optional(),
 });
 
 const result = envSchema.safeParse(process.env);
