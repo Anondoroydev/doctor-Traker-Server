@@ -7,11 +7,16 @@ const patientSchema = new Schema(
     age: { type: Number, min: 0, max: 120 },
     phone: { type: String, trim: true, maxlength: 30 },
     email: { type: String, trim: true, lowercase: true },
-    condition: { type: String, required: true, trim: true, maxlength: 120 },
+    condition: { type: String, trim: true, maxlength: 120 },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      unique: true,
+      sparse: true,
+    },
     doctorId: {
       type: Schema.Types.ObjectId,
       ref: "Doctor",
-      required: true,
     },
   },
   { timestamps: true },

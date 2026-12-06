@@ -15,8 +15,11 @@ async function ensureConfiguredAdmin(): Promise<void> {
   const { ADMIN_EMAIL, ADMIN_PASSWORD } = env;
   await User.updateMany({ role: { $exists: false } }, { $set: { role: "admin" } });
   const email = ADMIN_EMAIL.trim().toLowerCase();
-  const existingAdmin = await User.findOne({ email }).select("_id");
-  if (existingAdmin) {
+  const existingUser = await User.findOne({ email }).select("_id role");
+  if (existingUser) {
+    if (existingUser.role !== "admin") {
+      throw new Error("ADMIN_EMAIL is already assigned to a non-admin account.");
+    }
     console.log("Admin account already exists; no changes made.");
     return;
   }

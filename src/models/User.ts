@@ -1,7 +1,7 @@
 // Defines administrator accounts and keeps password hashes out of default query results.
 import mongoose, { Schema } from "mongoose";
 
-export const userRoles = ["admin"] as const;
+export const userRoles = ["admin", "patient"] as const;
 export type UserRole = (typeof userRoles)[number];
 
 const userSchema = new Schema(

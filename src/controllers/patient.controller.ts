@@ -12,6 +12,7 @@ import {
   listPatientsQuerySchema,
   updatePatientSchema,
 } from "../validators/patient.js";
+import { updateOwnPatientProfileSchema } from "../validators/patientProfile.js";
 
 async function ensureDoctorExists(doctorId: string): Promise<void> {
   if (!(await Doctor.exists({ _id: doctorId }))) {
@@ -37,6 +38,7 @@ export async function listPatients(request: Request, response: Response): Promis
 
   const [patients, total] = await Promise.all([
     Patient.find(filter)
+      .select("-userId")
       .populate("doctorId", "name specialization hospital")
       .sort({ createdAt: -1 })
       .skip((query.page - 1) * query.limit)
@@ -74,9 +76,36 @@ export async function createPatientForDoctor(request: Request, response: Respons
 export async function getPatient(request: Request, response: Response): Promise<void> {
   const patientId = parseObjectId(request.params.id);
   const patient = await Patient.findById(patientId)
+    .select("-userId")
     .populate("doctorId", "name specialization hospital")
     .lean();
   if (!patient) throw new ApiError(404, "Patient not found");
+  response.json({ data: patient });
+}
+
+export async function getOwnPatientProfile(request: Request, response: Response): Promise<void> {
+  const patient = await Patient.findOne({ userId: request.userId })
+    .select("-userId")
+    .populate("doctorId", "name specialization hospital")
+    .lean();
+  if (!patient) throw new ApiError(404, "Patient profile not found");
+  response.json({ data: patient });
+}
+
+export async function updateOwnPatientProfile(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const changes = updateOwnPatientProfileSchema.parse(request.body);
+  const patient = await Patient.findOneAndUpdate(
+    { userId: request.userId },
+    changes,
+    { returnDocument: "after", runValidators: true },
+  )
+    .select("-userId")
+    .populate("doctorId", "name specialization hospital")
+    .lean();
+  if (!patient) throw new ApiError(404, "Patient profile not found");
   response.json({ data: patient });
 }
 
@@ -88,7 +117,9 @@ export async function updatePatient(request: Request, response: Response): Promi
   const patient = await Patient.findByIdAndUpdate(patientId, changes, {
     returnDocument: "after",
     runValidators: true,
-  }).populate("doctorId", "name specialization hospital");
+  })
+    .select("-userId")
+    .populate("doctorId", "name specialization hospital");
   if (!patient) throw new ApiError(404, "Patient not found");
   response.json({ data: patient });
 }

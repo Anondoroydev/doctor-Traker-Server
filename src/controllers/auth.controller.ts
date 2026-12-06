@@ -3,9 +3,10 @@ import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import env from "../config/env.js";
+import { Patient } from "../models/Patient.js";
 import { User } from "../models/User.js";
 import { ApiError } from "../utils/ApiError.js";
-import { loginSchema } from "../validators/auth.js";
+import { loginSchema, registerPatientSchema } from "../validators/auth.js";
 
 const accessCookieOptions = {
   httpOnly: true,
@@ -37,6 +38,39 @@ export async function login(request: Request, response: Response): Promise<void>
       },
     },
   });
+}
+
+export async function registerPatient(request: Request, response: Response): Promise<void> {
+  const { name, email, password, age, phone } = registerPatientSchema.parse(request.body);
+  const passwordHash = await bcrypt.hash(password, 12);
+  const user = await User.create({ email, passwordHash, role: "patient" });
+
+  try {
+    const patient = await Patient.create({
+      userId: user._id,
+      name,
+      email,
+      ...(age !== undefined ? { age } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+    });
+
+    response.status(201).json({
+      data: {
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+        },
+        patient: {
+          id: patient.id,
+          doctorId: patient.doctorId ?? null,
+        },
+      },
+    });
+  } catch (error) {
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
 }
 
 export function logout(_request: Request, response: Response): void {
