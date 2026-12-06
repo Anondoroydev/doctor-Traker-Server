@@ -3,13 +3,18 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import {
   getCurrentUser,
+  changeOwnPassword,
   login,
   logout,
   registerPatient,
 } from "../controllers/auth.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { validateBody } from "../middleware/validateBody.js";
-import { loginSchema, registerPatientSchema } from "../validators/auth.js";
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerPatientSchema,
+} from "../validators/auth.js";
 
 const router = Router();
 const loginRateLimit = rateLimit({
@@ -32,6 +37,12 @@ const patientRegistrationRateLimit = rateLimit({
 });
 
 router.post("/login", loginRateLimit, validateBody(loginSchema), login);
+router.patch(
+  "/password",
+  requireAuth,
+  validateBody(changePasswordSchema),
+  changeOwnPassword,
+);
 router.post(
   "/register",
   patientRegistrationRateLimit,

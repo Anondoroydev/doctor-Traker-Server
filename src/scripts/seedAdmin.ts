@@ -21,7 +21,10 @@ async function seedAdmin(): Promise<void> {
   if (existingAdmin) {
     if (resetPassword) {
       const passwordHash = await bcrypt.hash(env.ADMIN_PASSWORD, 12);
-      await User.updateOne({ _id: existingAdmin._id }, { $set: { passwordHash } });
+      await User.updateOne(
+        { _id: existingAdmin._id },
+        { $set: { passwordHash }, $inc: { tokenVersion: 1 } },
+      );
       console.log("Admin password reset from backend/.env.");
       return;
     }

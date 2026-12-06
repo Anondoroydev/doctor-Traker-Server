@@ -6,7 +6,11 @@ import env from "../config/env.js";
 import { Patient } from "../models/Patient.js";
 import { User } from "../models/User.js";
 import { ApiError } from "../utils/ApiError.js";
-import { loginSchema, registerPatientSchema } from "../validators/auth.js";
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerPatientSchema,
+} from "../validators/auth.js";
 
 const accessCookieOptions = {
   httpOnly: true,
@@ -24,9 +28,18 @@ export async function login(request: Request, response: Response): Promise<void>
     throw new ApiError(401, "Email or password is incorrect");
   }
 
-  const token = jwt.sign({ sub: user.id, role: user.role }, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN,
-  });
+  const token = jwt.sign(
+    {
+      sub: user.id,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword,
+      tokenVersion: user.tokenVersion,
+    },
+    env.JWT_SECRET,
+    {
+      expiresIn: env.JWT_EXPIRES_IN,
+    },
+  );
 
   response.cookie("accessToken", token, accessCookieOptions);
   response.json({
@@ -35,6 +48,37 @@ export async function login(request: Request, response: Response): Promise<void>
         id: user.id,
         email: user.email,
         role: user.role,
+        mustChangePassword: user.mustChangePassword,
+      },
+    },
+  });
+}
+
+export async function changeOwnPassword(request: Request, response: Response): Promise<void> {
+  const { currentPassword, newPassword } = changePasswordSchema.parse(request.body);
+  const user = await User.findById(request.userId).select("+passwordHash");
+  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    throw new ApiError(401, "Current password is incorrect");
+  }
+
+  user.passwordHash = await bcrypt.hash(newPassword, 12);
+  user.mustChangePassword = false;
+  user.tokenVersion += 1;
+  await user.save();
+
+  const token = jwt.sign(
+    { sub: user.id, role: user.role, tokenVersion: user.tokenVersion },
+    env.JWT_SECRET,
+    { expiresIn: env.JWT_EXPIRES_IN },
+  );
+  response.cookie("accessToken", token, accessCookieOptions);
+  response.json({
+    data: {
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        mustChangePassword: false,
       },
     },
   });
@@ -45,32 +89,31 @@ export async function registerPatient(request: Request, response: Response): Pro
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await User.create({ email, passwordHash, role: "patient" });
 
-  try {
-    const patient = await Patient.create({
-      userId: user._id,
-      name,
-      email,
-      ...(age !== undefined ? { age } : {}),
-      ...(phone !== undefined ? { phone } : {}),
-    });
-
-    response.status(201).json({
-      data: {
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-        },
-        patient: {
-          id: patient.id,
-          doctorId: patient.doctorId ?? null,
-        },
-      },
-    });
-  } catch (error) {
+  const patient = await Patient.create({
+    userId: user._id,
+    name,
+    email,
+    ...(age !== undefined ? { age } : {}),
+    ...(phone !== undefined ? { phone } : {}),
+  }).catch(async (error: unknown) => {
     await User.deleteOne({ _id: user._id });
     throw error;
-  }
+  });
+
+  response.status(201).json({
+    data: {
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        mustChangePassword: false,
+      },
+      patient: {
+        id: patient.id,
+        doctorId: patient.doctorId ?? null,
+      },
+    },
+  });
 }
 
 export function logout(_request: Request, response: Response): void {
@@ -79,7 +122,9 @@ export function logout(_request: Request, response: Response): void {
 }
 
 export async function getCurrentUser(request: Request, response: Response): Promise<void> {
-  const user = await User.findById(request.userId).select("email role");
+  const user = await User.findById(request.userId).select(
+    "email role mustChangePassword",
+  );
   if (!user) {
     throw new ApiError(401, "Authentication required");
   }
@@ -90,6 +135,7 @@ export async function getCurrentUser(request: Request, response: Response): Prom
         id: user.id,
         email: user.email,
         role: user.role,
+        mustChangePassword: user.mustChangePassword,
       },
     },
   });

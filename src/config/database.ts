@@ -13,7 +13,6 @@ let adminBootstrapped = false;
 
 async function ensureConfiguredAdmin(): Promise<void> {
   const { ADMIN_EMAIL, ADMIN_PASSWORD } = env;
-  await User.updateMany({ role: { $exists: false } }, { $set: { role: "admin" } });
   const email = ADMIN_EMAIL.trim().toLowerCase();
   const existingUser = await User.findOne({ email }).select("_id role");
   if (existingUser) {
@@ -57,6 +56,15 @@ async function ensureDatabaseReady(): Promise<void> {
           Patient.createIndexes(),
           User.createIndexes(),
         ]);
+        await User.updateMany({ role: { $exists: false } }, { $set: { role: "admin" } });
+        await User.updateMany(
+          { mustChangePassword: { $exists: false } },
+          { $set: { mustChangePassword: false } },
+        );
+        await User.updateMany(
+          { tokenVersion: { $exists: false } },
+          { $set: { tokenVersion: 0 } },
+        );
         indexesReady = true;
       }
       console.log("Connected to MongoDB");

@@ -1,6 +1,8 @@
 # Doctor-Tracker-Backend
 
-Production-ready REST API for the Doctor Tracker administrative application.
+Doctor Tracker is a secure REST backend for an administrative application that manages
+doctors and their patients, provides role-scoped access, and supplies aggregated daily
+statistics for a separate frontend dashboard.
 
 ## Requirements and setup
 
@@ -18,6 +20,29 @@ Set a reachable MongoDB URI with a database name in its path, for example
 `mongodb+srv://<user>:<encoded-password>@<cluster>/<database>?retryWrites=true&w=majority`.
 The database and collections are created by MongoDB when the application connects and
 creates its indexes.
+
+## System architecture
+
+```text
+Admin / Doctor / Patient clients
+            |
+            | HTTPS JSON, session cookie or Bearer JWT
+            v
+Express app (Helmet, CORS, body parsing, rate limits)
+            |
+            | authentication, role checks, Zod validation
+            v
+Modular routes and controllers
+            |
+            | Mongoose queries and aggregations
+            v
+MongoDB (User, Doctor, Patient collections and indexes)
+```
+
+The Express app is the API boundary. Middleware validates identity, role, and request
+data before controllers run. Controllers apply authorization-scoped filters and use
+Mongoose models for reads and writes. The dashboard endpoint aggregates totals and
+date-series data for the frontend to render as charts.
 
 ## Environment
 
@@ -44,7 +69,7 @@ instance. Logs say `Admin account created.` or `Admin account already exists; no
 made.`; credentials are never logged. Existing accounts are not silently reset. Use
 `pnpm reset:admin-password` for an intentional reset.
 
-Older JWTs without the role claim must log in again after upgrading.
+JWTs without the current token version must log in again after upgrading.
 
 ## API
 
@@ -56,11 +81,16 @@ HttpOnly cookie (set by login) or as `Authorization: Bearer <token>`.
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/login` | Public, rate-limited | Log in with email and password. |
 | `POST` | `/api/auth/register` | Public, rate-limited | Create a patient account without a doctor assignment. |
+| `PATCH` | `/api/auth/password` | Authenticated | Change the current user's password. |
 | `POST` | `/api/auth/logout` | Public | Clear the session cookie. |
 | `GET` | `/api/auth/me` | Authenticated | Get the current user. |
 | `GET` | `/api/health` | Public | Check database readiness. |
-| `GET`, `POST` | `/api/doctors` | Admin | List or create doctors. |
+| `GET`, `POST` | `/api/doctors` | Admin | List doctors or create a doctor and login account. |
+| `GET` | `/api/doctors/me` | Doctor | Read own doctor profile. |
+| `GET` | `/api/doctors/me/patients` | Doctor | Read only patients assigned to self. |
 | `GET`, `PATCH`, `DELETE` | `/api/doctors/:id` | Admin | Read, update, or delete an empty doctor record. |
+| `POST` | `/api/doctors/:id/account` | Admin | Provision a login for an existing doctor without one. |
+| `POST` | `/api/doctors/:id/account/reset` | Admin | Reset a doctor's password and require a new one at next login. |
 | `GET`, `POST` | `/api/doctors/:id/patients` | Admin | List or add a doctor's patients. |
 | `DELETE` | `/api/doctors/:id/patients/:patientId` | Admin | Remove a patient from that doctor. |
 | `GET`, `POST` | `/api/patients` | Admin | List or create patients. |
@@ -82,15 +112,45 @@ patient profile initially has no doctor or medical condition. An admin can assig
 and record a condition through the patient management endpoints. Patients can only view
 their own profile and edit their name, age, and phone.
 
+Creating a doctor through `POST /api/doctors` also creates a doctor login. The response
+includes a cryptographically random temporary password exactly once; give it to the doctor
+out-of-band. After login, the doctor must call `PATCH /api/auth/password` before accessing
+their own profile or assigned patients. Doctors are read-only and cannot access other
+doctors' records, admin endpoints, or the dashboard. Admin can reset the temporary password
+using the account reset endpoint. The login email is the email supplied when the account
+was created; changing the doctor's contact email does not change that login email.
+
 ## Security and operations
 
 - Helmet security headers, strict single-origin credentialed CORS, JSON body-size limits,
   and login rate limiting are enabled.
-- All doctor, patient, and dashboard endpoints require a valid admin JWT.
+- Doctor and patient record management plus dashboard analytics require an admin JWT.
+- Doctors can read only their own profile and assigned patients; patients can read and
+  update only their own permitted profile fields.
 - Password hashes are excluded from normal user queries; data mutations use Zod validation.
 - MongoDB text, filter, date, and relationship indexes are created before API operations.
 - Errors use consistent JSON responses; server logs avoid printing raw error objects.
 - `/api/health` returns `200` when MongoDB is ready and `503` otherwise.
+
+## Technical decisions
+
+1. **Separate login identity from domain records.** `User` stores only the login email,
+   role, password hash, and session-version state. Doctor and patient data live in their
+   own collections and reference their login user when applicable. This keeps patient
+   self-signup unassigned to a doctor, lets admins create doctor accounts, and makes
+   role-scoped access explicit. Passwords are bcrypt-hashed; admin-provisioned doctor
+   accounts receive a random temporary password that must be changed before accessing
+   their records.
+2. **Aggregate analytics in MongoDB.** Dashboard totals, doctor-to-patient counts, and
+   date-grouped doctor/patient series are computed with MongoDB aggregation rather than
+   loading every record into Node.js. Text, unique, relationship, and date indexes support
+   the API's search and filtering paths; list endpoints use bounded pagination.
+
+## Visual evidence
+
+This repository contains the backend only and does not render a user interface. Desktop
+and mobile screenshots belong to the separate frontend application; no UI screenshots
+are included here.
 
 ## Development checks
 
@@ -99,10 +159,12 @@ pnpm test
 pnpm build
 ```
 
-Import `postman/Doctor-Tracker.postman_collection.json` into Postman. Set its
-`baseUrl`, `adminEmail`, `adminPassword`, and `patientPassword` variables. The collection
-registers a patient, logs in as admin for management requests, then logs in as the patient
-for self-service requests. Postman reuses the session cookie for subsequent requests.
+Import `postman/Doctor-Tracker.postman_collection.json` into Postman. Requests are grouped
+by access level: **Public & Shared**, **Admin**, **Doctor**, and **Patient**. The login
+route appears once under Public & Shared; set `loginEmail` and `loginPassword` to the
+credentials for the role you want, then run that shared login request. Postman reuses the
+session cookie for subsequent requests. Doctor creation saves its ID and email; copy the
+one-time temporary password from the response into `doctorTemporaryPassword`.
 
 ## Vercel deployment
 

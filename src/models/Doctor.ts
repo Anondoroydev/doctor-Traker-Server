@@ -8,6 +8,13 @@ const doctorSchema = new Schema(
     hospital: { type: String, required: true, trim: true, maxlength: 160 },
     phone: { type: String, required: true, trim: true, maxlength: 30 },
     email: { type: String, required: true, trim: true, lowercase: true, unique: true },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      unique: true,
+      sparse: true,
+      select: false,
+    },
   },
   { timestamps: true },
 );
