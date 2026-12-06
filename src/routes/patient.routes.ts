@@ -7,13 +7,13 @@ import {
   listPatients,
   updatePatient,
 } from "../controllers/patient.controller.js";
-import { requireAuth } from "../middleware/requireAuth.js";
+import { requireAuth, requireRole } from "../middleware/requireAuth.js";
 import { validateBody } from "../middleware/validateBody.js";
 import { createPatientSchema, updatePatientSchema } from "../validators/patient.js";
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, requireRole("admin"));
 router.route("/").get(listPatients).post(validateBody(createPatientSchema), createPatient);
 router
   .route("/:id")

@@ -12,6 +12,9 @@ async function startServer(): Promise<void> {
 }
 
 startServer().catch((error: unknown) => {
-  console.error("Unable to start API server:", error);
+  console.error(
+    "Unable to start API server:",
+    error instanceof Error ? { name: error.name, message: error.message } : "Unknown error",
+  );
   process.exit(1);
 });

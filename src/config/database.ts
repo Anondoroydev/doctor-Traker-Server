@@ -7,17 +7,13 @@ import { User } from "../models/User.js";
 import env from "./env.js";
 
 let connectionPromise: Promise<void> | undefined;
-let databaseInitialized = false;
+let adminBootstrapPromise: Promise<void> | undefined;
+let indexesReady = false;
+let adminBootstrapped = false;
 
 async function ensureConfiguredAdmin(): Promise<void> {
   const { ADMIN_EMAIL, ADMIN_PASSWORD } = env;
-  if (!ADMIN_EMAIL && !ADMIN_PASSWORD) {
-    return;
-  }
-  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
-    throw new Error("ADMIN_EMAIL and ADMIN_PASSWORD must both be configured.");
-  }
-
+  await User.updateMany({ role: { $exists: false } }, { $set: { role: "admin" } });
   const email = ADMIN_EMAIL.trim().toLowerCase();
   const existingAdmin = await User.findOne({ email }).select("_id");
   if (existingAdmin) {
@@ -27,7 +23,7 @@ async function ensureConfiguredAdmin(): Promise<void> {
 
   const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, 12);
   try {
-    await User.create({ email, passwordHash });
+    await User.create({ email, passwordHash, role: "admin" });
     console.log("Admin account created.");
   } catch (error) {
     if (
@@ -43,10 +39,8 @@ async function ensureConfiguredAdmin(): Promise<void> {
   }
 }
 
-async function connectDatabase(): Promise<void> {
-  if (mongoose.connection.readyState === 1 && databaseInitialized) {
-    return;
-  }
+async function ensureDatabaseReady(): Promise<void> {
+  if (mongoose.connection.readyState === 1 && indexesReady) return;
 
   const pendingConnection =
     connectionPromise ??
@@ -54,14 +48,14 @@ async function connectDatabase(): Promise<void> {
       if (mongoose.connection.readyState !== 1) {
         await mongoose.connect(env.MONGODB_URI);
       }
-      // Ensure required text and filter indexes exist even when automatic indexing is disabled.
-      await Promise.all([
-        Doctor.createIndexes(),
-        Patient.createIndexes(),
-        User.createIndexes(),
-      ]);
-      await ensureConfiguredAdmin();
-      databaseInitialized = true;
+      if (!indexesReady) {
+        await Promise.all([
+          Doctor.createIndexes(),
+          Patient.createIndexes(),
+          User.createIndexes(),
+        ]);
+        indexesReady = true;
+      }
       console.log("Connected to MongoDB");
     })());
 
@@ -71,6 +65,31 @@ async function connectDatabase(): Promise<void> {
     if (connectionPromise === pendingConnection) {
       connectionPromise = undefined;
     }
+  }
+}
+
+async function ensureAdminBootstrapped(): Promise<void> {
+  if (adminBootstrapped) return;
+
+  const pendingBootstrap =
+    adminBootstrapPromise ??
+    (adminBootstrapPromise = ensureConfiguredAdmin().then(() => {
+      adminBootstrapped = true;
+    }));
+
+  try {
+    await pendingBootstrap;
+  } finally {
+    if (adminBootstrapPromise === pendingBootstrap) {
+      adminBootstrapPromise = undefined;
+    }
+  }
+}
+
+async function connectDatabase(options: { bootstrapAdmin?: boolean } = {}): Promise<void> {
+  await ensureDatabaseReady();
+  if (options.bootstrapAdmin !== false) {
+    await ensureAdminBootstrapped();
   }
 }
 

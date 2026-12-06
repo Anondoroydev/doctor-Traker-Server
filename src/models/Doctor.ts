@@ -12,7 +12,13 @@ const doctorSchema = new Schema(
   { timestamps: true },
 );
 
-doctorSchema.index({ name: "text", specialization: "text", hospital: "text" });
+doctorSchema.index({
+  name: "text",
+  specialization: "text",
+  hospital: "text",
+  phone: "text",
+  email: "text",
+});
 doctorSchema.index({ specialization: 1, createdAt: -1 });
 doctorSchema.index({ hospital: 1, createdAt: -1 });
 doctorSchema.index({ createdAt: -1 });

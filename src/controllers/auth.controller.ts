@@ -23,7 +23,7 @@ export async function login(request: Request, response: Response): Promise<void>
     throw new ApiError(401, "Email or password is incorrect");
   }
 
-  const token = jwt.sign({ sub: user.id }, env.JWT_SECRET, {
+  const token = jwt.sign({ sub: user.id, role: user.role }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN,
   });
 
@@ -33,6 +33,7 @@ export async function login(request: Request, response: Response): Promise<void>
       user: {
         id: user.id,
         email: user.email,
+        role: user.role,
       },
     },
   });
@@ -44,7 +45,7 @@ export function logout(_request: Request, response: Response): void {
 }
 
 export async function getCurrentUser(request: Request, response: Response): Promise<void> {
-  const user = await User.findById(request.userId).select("email");
+  const user = await User.findById(request.userId).select("email role");
   if (!user) {
     throw new ApiError(401, "Authentication required");
   }
@@ -54,6 +55,7 @@ export async function getCurrentUser(request: Request, response: Response): Prom
       user: {
         id: user.id,
         email: user.email,
+        role: user.role,
       },
     },
   });

@@ -15,7 +15,7 @@ async function seedAdmin(): Promise<void> {
     throw new Error("ADMIN_PASSWORD must be at least 8 characters.");
   }
 
-  await connectDatabase();
+  await connectDatabase({ bootstrapAdmin: false });
   const email = env.ADMIN_EMAIL.trim().toLowerCase();
   const existingAdmin = await User.findOne({ email });
   if (existingAdmin) {
@@ -41,7 +41,10 @@ async function seedAdmin(): Promise<void> {
 
 seedAdmin()
   .catch((error: unknown) => {
-    console.error("Unable to seed admin:", error);
+    console.error(
+      "Unable to seed admin:",
+      error instanceof Error ? { name: error.name, message: error.message } : "Unknown error",
+    );
     process.exitCode = 1;
   })
   .finally(async () => {

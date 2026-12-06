@@ -12,7 +12,6 @@ const patientSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: "Doctor",
       required: true,
-      index: true,
     },
   },
   { timestamps: true },
@@ -21,5 +20,6 @@ const patientSchema = new Schema(
 patientSchema.index({ name: "text", condition: "text" });
 patientSchema.index({ condition: 1, createdAt: -1 });
 patientSchema.index({ doctorId: 1, createdAt: -1 });
+patientSchema.index({ createdAt: -1 });
 
 export const Patient = mongoose.model("Patient", patientSchema);

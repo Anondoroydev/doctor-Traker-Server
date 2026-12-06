@@ -8,15 +8,18 @@ import {
   listDoctors,
   updateDoctor,
 } from "../controllers/doctor.controller.js";
-import { createPatientForDoctor } from "../controllers/patient.controller.js";
-import { requireAuth } from "../middleware/requireAuth.js";
+import {
+  createPatientForDoctor,
+  deletePatientForDoctor,
+} from "../controllers/patient.controller.js";
+import { requireAuth, requireRole } from "../middleware/requireAuth.js";
 import { validateBody } from "../middleware/validateBody.js";
 import { createDoctorSchema, updateDoctorSchema } from "../validators/doctor.js";
 import { createPatientForDoctorSchema } from "../validators/patient.js";
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, requireRole("admin"));
 router.route("/").get(listDoctors).post(validateBody(createDoctorSchema), createDoctor);
 router.post(
   "/:doctorId/patients",
@@ -24,6 +27,7 @@ router.post(
   createPatientForDoctor,
 );
 router.get("/:id/patients", listDoctorPatients);
+router.delete("/:id/patients/:patientId", deletePatientForDoctor);
 router
   .route("/:id")
   .get(getDoctor)

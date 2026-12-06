@@ -1,6 +1,9 @@
 // Defines administrator accounts and keeps password hashes out of default query results.
 import mongoose, { Schema } from "mongoose";
 
+export const userRoles = ["admin"] as const;
+export type UserRole = (typeof userRoles)[number];
+
 const userSchema = new Schema(
   {
     email: {
@@ -9,6 +12,12 @@ const userSchema = new Schema(
       lowercase: true,
       trim: true,
       unique: true,
+    },
+    role: {
+      type: String,
+      enum: userRoles,
+      default: "admin",
+      required: true,
     },
     passwordHash: {
       type: String,

@@ -47,6 +47,9 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, nex
     }
   }
 
-  console.error("Unhandled API error:", error);
+  console.error(
+    "Unhandled API error:",
+    error instanceof Error ? { name: error.name, message: error.message } : "Unknown error",
+  );
   response.status(500).json({ error: "Internal server error" });
 };

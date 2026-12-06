@@ -99,3 +99,16 @@ export async function deletePatient(request: Request, response: Response): Promi
   if (!patient) throw new ApiError(404, "Patient not found");
   response.status(204).end();
 }
+
+export async function deletePatientForDoctor(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const doctorId = parseObjectId(request.params.id);
+  const patientId = parseObjectId(request.params.patientId);
+  const patient = await Patient.findOneAndDelete({ _id: patientId, doctorId });
+  if (!patient) {
+    throw new ApiError(404, "Patient not found for this doctor");
+  }
+  response.status(204).end();
+}

@@ -2,6 +2,7 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Request, type Response } from "express";
+import helmet from "helmet";
 import mongoose from "mongoose";
 import authRoutes from "./routes/auth.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
@@ -14,6 +15,8 @@ import { errorHandler } from "./middleware/errorHandler.js";
 const app = express();
 
 app.disable("x-powered-by");
+app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
+app.use(helmet());
 app.use(
   cors({
     origin: env.CLIENT_URL,
@@ -27,7 +30,10 @@ app.get("/api/health", async (_request: Request, response: Response) => {
   try {
     await connectDatabase();
   } catch (error) {
-    console.error("Database health check failed:", error);
+    console.error(
+      "Database health check failed:",
+      error instanceof Error ? { name: error.name, message: error.message } : "Unknown error",
+    );
     response.status(503).json({
       status: "unavailable",
       database: "disconnected",
@@ -54,6 +60,9 @@ app.use("/api/auth", authRoutes);
 app.use("/api/doctors", doctorRoutes);
 app.use("/api/patients", patientRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use((_request, response) => {
+  response.status(404).json({ error: "Route not found" });
+});
 app.use(errorHandler);
 
 export default app;
